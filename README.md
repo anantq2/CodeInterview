@@ -1,140 +1,161 @@
-# ✨ CodeInterview — Full-Stack Coding Interview Platform ✨
+# CodeInterview — Real-Time Coding Interview Platform
 
-![CodeInterview screenshot](frontend/public/codeintervie.png)
+CodeInterview is a full-stack app for mock technical interviews, pair programming, and solo data structures and algorithms (DSA) practice. Two people can edit the same code, run it in a hosted sandbox, and talk over video or chat from one workspace.
 
-A full-stack, real-time coding interview platform built for mock interviews, pair programming, and DSA practice.
+[Hosted demo](https://codeinterview-anant.vercel.app) · [GitHub repository](https://github.com/anantq2/CodeInterview)
 
----
+![CodeInterview home page](frontend/public/codeintervie.png)
 
-## 🚀 Features
+## What you can do
 
-- 🧑‍💻 **VSCode-Powered Code Editor**
-- 🔐 **Clerk Authentication**
-- 🎥 **1-on-1 Video Interview Rooms**
-- 🧭 **Dashboard with Live Statistics**
-- 🔊 **Mic & Camera Toggle, Screen Sharing & Recording**
-- 💬 **Real-Time Chat Messaging**
-- ⚙️ **Secure Code Execution (Isolated Sandbox)**
-- 🎯 **Auto Feedback — Testcase Based Success / Fail**
-- 🎉 **Confetti on Success & Error Notifications**
-- 🧩 **Practice Problems (Solo Coding Mode)**
-- 🔒 **Room Locking — Allows Only 2 Participants**
-- 🧠 **Background Jobs via Inngest**
-- 🧰 **Node.js + Express REST API**
-- ⚡ **TanStack Query for Optimized Data Fetching**
-- 🤖 **CodeRabbit for PR Analysis**
-- 🧑‍💻 **Git & GitHub Workflow (Branches, PRs, Merges)**
-- 🚀 **Deployable on Sevalla (Free-Tier Friendly)**
+- **Host or join an interview.** Open a public room from the dashboard or share an invite code for a private room. Each room has a host and one participant.
+- **Code together.** Monaco and Yjs synchronize the editor and collaborator cursors over WebSockets. MongoDB stores the collaborative document.
+- **Talk while you code.** Stream provides video, chat, screen sharing, microphone and camera controls, and reactions.
+- **Practice solo.** Pick a problem by difficulty, read its examples and constraints, and edit language-specific starter code. The practice page compares program output with the expected output and displays feedback.
+- **Review a past session.** Open a completed interview from the dashboard to inspect saved code snapshots and execution history. Session heartbeats track activity, and inactive rooms are completed automatically.
 
----
+## Architecture and stack
 
-## 🧪 Environment Setup
-
-### ✅ Backend (`/backend/.env`)
-```bash
-PORT=3000
-NODE_ENV=development
-
-DB_URL=your_mongodb_connection_url
-
-INNGEST_EVENT_KEY=your_inngest_event_key
-INNGEST_SIGNING_KEY=your_inngest_signing_key
-
-STREAM_API_KEY=your_stream_api_key
-STREAM_API_SECRET=your_stream_api_secret
-
-CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
-CLERK_SECRET_KEY=your_clerk_secret_key
-
-CLIENT_URL=http://localhost:5173
-
-# Code Execution (OnlineCompiler.io)
-EXECUTION_PROVIDER=onlinecompiler
-ONLINECOMPILER_API_KEY=your_onlinecompiler_api_key
-ONLINECOMPILER_BASE_URL=https://api.onlinecompiler.io
-EXECUTION_TIMEOUT_MS=20000
-EXECUTION_TESTS_TIMEOUT_MS=45000
-EXECUTION_SANDBOX_TIME_LIMIT_SEC=10
-EXECUTION_RATE_LIMIT_WINDOW_MS=60000
-EXECUTION_RATE_LIMIT_MAX=20
-EXECUTION_MAX_CONCURRENT_PER_USER=2
-EXECUTION_GLOBAL_REQUESTS_PER_MINUTE=45
-EXECUTION_MAX_CONCURRENT_GLOBAL=3
-EXECUTION_USAGE_ADMIN_IDS=
+```mermaid
+flowchart LR
+    Browser["React + Vite · Monaco Editor"]
+    API["Node.js · Express REST API"]
+    Collab["Yjs WebSocket server"]
+    DB[("MongoDB")]
+    Browser -->|REST requests| API
+    Browser <-->|Shared code and cursors| Collab
+    Browser <-->|Sign-in| Clerk
+    Browser <-->|Video and chat| Stream
+    API -->|Session and user data| DB
+    Collab -->|Editor state| DB
+    API -->|Sandboxed execution| OnlineCompiler["OnlineCompiler.io"]
+    Inngest -->|Background functions| API
 ```
 
-#### Render Deployment Notes (Backend)
-Set the following environment variables in your Render Web Service dashboard:
-- `ONLINECOMPILER_API_KEY` (required — keep server-side only; never expose via `VITE_*`)
-- `EXECUTION_PROVIDER=onlinecompiler`
-- Optional tuning uses the execution limits shown above. Set `EXECUTION_USAGE_ADMIN_IDS` to a comma-separated list of Clerk user IDs to enable operator access to provider usage.
-- Retain `JDOODLE_CLIENT_ID` / `JDOODLE_CLIENT_SECRET` only until live OnlineCompiler.io execution is verified, then delete them from Render.
+| Area | Tools |
+| --- | --- |
+| Frontend | React 19, Vite, Tailwind CSS, daisyUI, TanStack Query, Axios |
+| Backend | Node.js, Express 5, MongoDB, Mongoose |
+| Editing and collaboration | Monaco Editor, Yjs, y-monaco, WebSockets |
+| External services | Clerk, Stream Video and Chat, OnlineCompiler.io, Inngest |
 
-#### Execution limits and account usage
+The REST API and collaboration server run in the same Node process. Inngest handles Clerk user lifecycle events and periodic session cleanup.
 
-- `POST /api/code/execute` accepts up to 100,000 UTF-8 bytes of source and 5,242,880 UTF-8 bytes of stdin. Its authenticated JSON parser allows up to 32,058,304 bytes of encoded body to accommodate JSON escapes. Other routes use the default 100 KiB Express parser limit.
-- The default execution limits are 20 starts per user per minute and two in flight per user, with 45 starts per minute and three in flight across users of a single backend process. Idle rate records expire and a disconnected client holds its slot until the provider request settles.
-- These counters reset with the backend process. OnlineCompiler.io enforces the real account-wide rate, concurrency and monthly allowance across replicas and keys. Before scaling the execution route to multiple replicas, coordinate the application budget across replicas. A dedicated provider key with its own monthly ceiling can reserve account capacity for other clients.
-- `GET /api/code/usage` requires an allowlisted Clerk ID and sends `Cache-Control: no-store`. Its independent budget is three requests per operator per minute, six per process per minute, and one lookup in flight per process. An empty allowlist denies account usage access to all callers.
+## Run locally
 
-#### Phase 2 submission counting design
+Use Node.js 22.12 or newer, npm, and a local or hosted MongoDB instance. Set up Clerk for sign-in, Stream for video and chat, an OnlineCompiler.io REST API key for code execution, and Inngest for background jobs.
 
-Persist one submission per user and client idempotency key using the existing unique index. Return the existing attempt for an identical retry and reject reuse with a different submission payload. Use a stable provider idempotency key derived from the saved submission ID for judging retries within the provider's replay window.
-
-Finalize the submission and increment `UserProgress` in the same MongoDB transaction. Increment only if a conditional update successfully transitions the submission from processing to a countable terminal result. A repeated finalization then matches zero rows and leaves the count unchanged. Retry the entire transaction on retryable conflicts, including a first concurrent progress upsert that aborts the transaction, and keep the provider call outside the transaction. A judging batch consumes provider credits per testcase started, so admission for judging must account for test count as well as request count.
-
----
-
-### ✅ Frontend (`/frontend/.env`)
-```bash
-VITE_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
-
-VITE_API_URL=http://localhost:3000/api
-
-VITE_STREAM_API_KEY=your_stream_api_key
+```sh
+git clone https://github.com/anantq2/CodeInterview.git
+cd CodeInterview
+npm ci --prefix backend
+npm ci --prefix frontend
 ```
 
----
+For a fresh checkout, copy [backend/.env.example](backend/.env.example) to `backend/.env` and [frontend/.env.example](frontend/.env.example) to `frontend/.env`. Fill in the values for your accounts.
 
-## 🔧 How to Run the Project
+| File | What to configure |
+| --- | --- |
+| `backend/.env` | `DB_URL`, `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `STREAM_API_KEY`, `STREAM_API_SECRET`, and `ONLINECOMPILER_API_KEY`. Configure `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY` for hosted Inngest. Use `PORT=3000` and `CLIENT_URL=http://localhost:5173` locally. |
+| `frontend/.env` | `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_STREAM_API_KEY`, and `VITE_API_URL=http://localhost:3000/api`. Use the same Clerk and Stream apps as the backend. |
 
-### ✅ Start Backend
-```bash
-cd backend
-npm install
-npm run dev
+Keep secrets in the backend environment. Vite exposes `VITE_*` variables to the browser.
+
+From the repository root, run each command in a separate terminal.
+
+```sh
+npm run dev --prefix backend
+npm run dev --prefix frontend
 ```
 
-### ✅ Start Frontend
-```bash
-cd frontend
-npm install
-npm run dev
+Open [the app](http://localhost:5173) and sign in. Check [the backend health endpoint](http://localhost:3000/health) to confirm the API is running. To test collaborative editing, join the same interview from two signed-in accounts in separate browser profiles.
+
+## Code execution
+
+The Express API sends code to an isolated OnlineCompiler.io sandbox. The browser displays stdout or execution diagnostics in the output panel.
+
+| Language | Compiler ID | Available in |
+| --- | --- | --- |
+| JavaScript | `nodejs-24` | Editor and API |
+| Python | `python-3.14` | Editor and API |
+| Java | `openjdk-25` | Editor and API |
+| C++ | `g++-15` | API |
+
+### Run code with the API
+
+```http
+POST /api/code/execute
+Authorization: Bearer <clerk_session_token>
+Content-Type: application/json
 ```
 
-➡️ Frontend: **http://localhost:5173**  
-➡️ Backend: **http://localhost:3000**
-
----
-
-## 📁 Folder Structure
-
-```
-CodeInterview/
- ├── backend/
- │   ├── src/
- │   ├── package.json
- │   └── .env
- ├── frontend/
- │   ├── src/
- │   ├── public/
- │   └── .env
- └── README.md
+```json
+{
+  "language": "python",
+  "code": "print(input().upper())",
+  "stdin": "hello\n"
+}
 ```
 
----
+Standard input is optional. This program returns `HELLO\n` in `output`. A completed program run returns HTTP 200 with `success`, `output`, optional `error`, and execution metadata. Check `success` to distinguish a successful run from a compile error, runtime failure, or sandbox timeout. Request validation, service failures, and throttling use HTTP error responses.
 
-## 📜 License
-This project is open-source and free to use for learning and portfolio purposes.
+| Default limit | Value |
+| --- | --- |
+| Starts per user | 20 per minute |
+| Concurrent executions per user | 2 |
+| Starts across one backend process | 45 per minute |
+| Concurrent executions across one backend process | 3 |
+| Sandbox execution time | 10 seconds |
+| Source size | 100,000 UTF-8 bytes |
+| Standard input size | 5,242,880 UTF-8 bytes |
 
----
+The execution route allows up to 32,058,304 bytes of encoded JSON to accommodate escaping. Application counters reset on backend restart and apply per process. OnlineCompiler.io enforces account-wide rate, concurrency, and monthly usage limits. Coordinate the application budget across replicas before scaling out.
+
+`GET /api/code/usage` returns provider quota and account limits to Clerk user IDs listed in `EXECUTION_USAGE_ADMIN_IDS`. The value is a comma-separated list and defaults to empty, which denies access to every caller. The endpoint uses `Cache-Control: no-store` and allows three requests per operator per minute, six per backend process per minute, and one lookup in flight.
+
+### DSA judging status
+
+The current practice UI uses the bundled [problem catalog](frontend/src/data/problems.js) and compares stdout. Backend support for public and hidden testcase judging exists in the [execution provider](backend/src/lib/execution/OnlineCompilerProvider.js), alongside the `Problem`, `Submission`, and `UserProgress` models. Wiring submission judging and saved progress into the practice UI is Phase 2 work.
+
+<details>
+<summary>Phase 2 submission counting design</summary>
+
+Persist one submission per user and client idempotency key using the existing unique index. Return the recorded attempt for an identical retry and reject key reuse with a different payload. Use a stable provider idempotency key derived from the submission ID when retrying within the provider replay window.
+
+Keep the provider call outside the MongoDB transaction. Finalize the submission and increment `UserProgress` in one transaction, with the increment gated on a successful transition from processing to a countable terminal result. A repeated finalization matches zero rows. Retry the whole transaction on retryable conflicts, including a first concurrent progress upsert that aborts the transaction. Budget judging calls by testcases started as well as requests.
+
+</details>
+
+## Project layout
+
+```text
+backend/src/controllers/    Session, chat, and execution handlers
+backend/src/lib/execution/  Execution provider and result normalization
+backend/src/models/         MongoDB schemas
+backend/tests/             Backend tests
+frontend/src/pages/        Dashboard, practice, and interview pages
+frontend/src/components/   Editor, output panel, and shared UI
+frontend/src/data/         Bundled practice problems
+```
+
+## Checks
+
+Run from the repository root.
+
+```sh
+npm test --prefix backend
+npm run build --prefix frontend
+npm run lint --prefix frontend
+```
+
+Backend tests use mocked provider responses to cover execution contracts, error handling, rate limits, access control, hidden testcase masking, and schema validation. To include the concurrent progress test, set `PHASE1_TEST_MONGO_PORT` to a disposable MongoDB listener on localhost. The test creates and drops its own temporary database.
+
+## Deployment
+
+Build the frontend on Vercel using `frontend` as the project root, `npm run build` as the build command, and `dist` as the output directory. The [Vercel configuration](frontend/vercel.json) routes frontend URLs to the React app.
+
+Run the backend as a persistent Node web service, such as Render, with `npm ci --prefix backend` and `npm start` from the repository root. The service must accept WebSocket upgrades on `/yjs` as well as HTTP requests. Set `VITE_API_URL` to the backend HTTPS URL ending in `/api`, and set backend `CLIENT_URL` to the frontend origin. Use `CLIENT_URLS` for additional origins. For hosted background jobs, register the backend’s `/api/inngest` endpoint with Inngest.
+
+## Author
+
+Anant Kumar Jha · [GitHub](https://github.com/anantq2)
