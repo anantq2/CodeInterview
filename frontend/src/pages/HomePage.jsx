@@ -10,8 +10,10 @@ import {
   ShieldCheckIcon,
   GlobeIcon,
 } from "lucide-react";
-import { SignInButton } from "@clerk/clerk-react";
+import { SignInButton, useUser } from "@clerk/clerk-react";
 import { motion } from "framer-motion";
+import Navbar from "../components/Navbar";
+import { ROUTES } from "../lib/constants";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 30 },
@@ -80,40 +82,46 @@ const FEATURES = [
 ];
 
 function HomePage() {
+  const { isSignedIn } = useUser();
+
   return (
     <div className="min-h-screen animated-gradient-bg overflow-hidden">
       {/* NAVBAR */}
-      <nav className="glass-navbar sticky top-0 z-50 shadow-lg" aria-label="Home navigation">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link
-            to="/"
-            className="flex items-center gap-3 hover:scale-105 transition-transform duration-300"
-          >
-            <div className="size-10 rounded-xl bg-gradient-to-br from-primary via-secondary to-accent flex items-center justify-center shadow-lg shadow-primary/20">
-              <SparklesIcon className="size-5 text-white" />
-            </div>
-            <div className="flex flex-col">
-              <span className="font-extrabold text-xl bg-gradient-to-r from-primary via-secondary to-accent bg-clip-text text-transparent tracking-tight">
-                CodeInterview
-              </span>
-              <span className="text-[10px] text-base-content/50 font-medium -mt-0.5 tracking-wider uppercase">
-                Code Together
-              </span>
-            </div>
-          </Link>
-
-          <SignInButton mode="modal">
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.97 }}
-              className="group px-6 py-2.5 bg-gradient-to-r from-primary to-secondary rounded-xl text-white font-semibold text-sm shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/30 transition-shadow duration-300 flex items-center gap-2"
+      {isSignedIn ? (
+        <Navbar />
+      ) : (
+        <nav className="glass-navbar sticky top-0 z-50 shadow-lg" aria-label="Home navigation">
+          <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+            <Link
+              to="/"
+              className="flex items-center gap-3 hover:scale-105 transition-transform duration-300"
             >
-              <span>Get Started</span>
-              <ArrowRightIcon className="size-4 group-hover:translate-x-0.5 transition-transform" />
-            </motion.button>
-          </SignInButton>
-        </div>
-      </nav>
+              <div className="size-10 rounded-xl bg-gradient-to-br from-primary via-secondary to-accent flex items-center justify-center shadow-lg shadow-primary/20">
+                <SparklesIcon className="size-5 text-white" />
+              </div>
+              <div className="flex flex-col">
+                <span className="font-extrabold text-xl bg-gradient-to-r from-primary via-secondary to-accent bg-clip-text text-transparent tracking-tight">
+                  CodeInterview
+                </span>
+                <span className="text-[10px] text-base-content/50 font-medium -mt-0.5 tracking-wider uppercase">
+                  Code Together
+                </span>
+              </div>
+            </Link>
+
+            <SignInButton mode="modal" forceRedirectUrl={ROUTES.DASHBOARD}>
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.97 }}
+                className="group px-6 py-2.5 bg-gradient-to-r from-primary to-secondary rounded-xl text-white font-semibold text-sm shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/30 transition-shadow duration-300 flex items-center gap-2"
+              >
+                <span>Get Started</span>
+                <ArrowRightIcon className="size-4 group-hover:translate-x-0.5 transition-transform" />
+              </motion.button>
+            </SignInButton>
+          </div>
+        </nav>
+      )}
 
       {/* HERO SECTION */}
       <section className="relative max-w-7xl mx-auto px-6 pt-20 pb-28">
@@ -171,17 +179,29 @@ function HomePage() {
 
             {/* CTA Buttons */}
             <motion.div variants={fadeUp} custom={4} className="flex flex-wrap gap-4 pt-2">
-              <SignInButton mode="modal">
-                <motion.button
-                  whileHover={{ scale: 1.04 }}
-                  whileTap={{ scale: 0.97 }}
-                  className="px-8 py-3.5 bg-gradient-to-r from-primary to-secondary rounded-xl text-white font-bold shadow-xl shadow-primary/25 hover:shadow-2xl hover:shadow-primary/30 transition-shadow duration-300 flex items-center gap-2.5"
-                >
-                  Start Coding Now
-                  <ArrowRightIcon className="size-5" />
-                </motion.button>
-              </SignInButton>
-
+              {isSignedIn ? (
+                <Link to={ROUTES.DASHBOARD}>
+                  <motion.button
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.97 }}
+                    className="px-8 py-3.5 bg-gradient-to-r from-primary to-secondary rounded-xl text-white font-bold shadow-xl shadow-primary/25 hover:shadow-2xl hover:shadow-primary/30 transition-shadow duration-300 flex items-center gap-2.5"
+                  >
+                    Go to Dashboard
+                    <ArrowRightIcon className="size-5" />
+                  </motion.button>
+                </Link>
+              ) : (
+                <SignInButton mode="modal" forceRedirectUrl={ROUTES.DASHBOARD}>
+                  <motion.button
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.97 }}
+                    className="px-8 py-3.5 bg-gradient-to-r from-primary to-secondary rounded-xl text-white font-bold shadow-xl shadow-primary/25 hover:shadow-2xl hover:shadow-primary/30 transition-shadow duration-300 flex items-center gap-2.5"
+                  >
+                    Start Coding Now
+                    <ArrowRightIcon className="size-5" />
+                  </motion.button>
+                </SignInButton>
+              )}
             </motion.div>
 
             {/* STATS */}

@@ -1,102 +1,134 @@
-import { ENV } from "../lib/env.js";
+import {
+  EXECUTION_ERROR_CODES,
+  ExecutionProviderError,
+  getExecutionProvider,
+} from "../lib/execution/index.js";
 
-const JDOODLE_EXECUTE_URL = "https://api.jdoodle.com/v1/execute";
+/**
+ * Factory for the raw code execution handler (`POST /api/code/execute`).
+ * Preserves the `{ success, output, error }` frontend contract used by
+ * ProblemPage and SessionPage collaborative coding while delegating execution
+ * to the configured provider abstraction.
+ */
+export function createExecuteCodeHandler(providerResolver = getExecutionProvider) {
+  return async function executeCode(req, res) {
+    const { language, code, stdin = "" } = req.body || {};
 
-const LANGUAGE_CONFIG = {
-  javascript: { language: "nodejs", versionIndex: "0" },
-  python: { language: "python3", versionIndex: "0" },
-  java: { language: "java", versionIndex: "5" },
-};
+    if (!language || typeof language !== "string") {
+      return res.status(400).json({
+        success: false,
+        code: EXECUTION_ERROR_CODES.INVALID_INPUT,
+        error: "Language is required",
+      });
+    }
 
-const REQUEST_TIMEOUT_MS = 15000;
+    if (typeof code !== "string" || code.trim().length === 0) {
+      return res.status(400).json({
+        success: false,
+        code: EXECUTION_ERROR_CODES.INVALID_INPUT,
+        error: "Code is required",
+      });
+    }
 
-export const executeCode = async (req, res) => {
-  const { language, code, stdin = "" } = req.body || {};
+    if (stdin !== undefined && stdin !== null && typeof stdin !== "string") {
+      return res.status(400).json({
+        success: false,
+        code: EXECUTION_ERROR_CODES.INVALID_INPUT,
+        error: "Invalid stdin: expected a string",
+      });
+    }
 
-  if (!language || typeof language !== "string") {
-    return res.status(400).json({ success: false, error: "Language is required" });
-  }
-
-  if (!code || typeof code !== "string") {
-    return res.status(400).json({ success: false, error: "Code is required" });
-  }
-
-  const languageConfig = LANGUAGE_CONFIG[language];
-  if (!languageConfig) {
-    return res.status(400).json({ success: false, error: `Unsupported language: ${language}` });
-  }
-
-  if (!ENV.JDOODLE_CLIENT_ID || !ENV.JDOODLE_CLIENT_SECRET) {
-    return res.status(500).json({
-      success: false,
-      error: "Server configuration missing JDoodle credentials",
-    });
-  }
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-  try {
-    const jdoodleResponse = await fetch(JDOODLE_EXECUTE_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: controller.signal,
-      body: JSON.stringify({
-        clientId: ENV.JDOODLE_CLIENT_ID,
-        clientSecret: ENV.JDOODLE_CLIENT_SECRET,
-        script: code,
-        stdin,
-        language: languageConfig.language,
-        versionIndex: languageConfig.versionIndex,
-      }),
-    });
-
-    let payload = null;
     try {
-      payload = await jdoodleResponse.json();
-    } catch {
-      payload = null;
-    }
-
-    if (!jdoodleResponse.ok) {
-      return res.status(jdoodleResponse.status).json({
-        success: false,
-        error: payload?.error || `JDoodle request failed with status ${jdoodleResponse.status}`,
+      const provider = providerResolver();
+      const result = await provider.runSync({
+        language,
+        code,
+        stdin: stdin ?? "",
       });
-    }
 
-    const isExecutionSuccess =
-      typeof payload?.isExecutionSuccess === "boolean"
-        ? payload.isExecutionSuccess
-        : payload?.statusCode === 200;
+      if (!result.success) {
+        return res.status(200).json({
+          success: false,
+          output: result.output || "",
+          error: result.error || result.output || "Execution failed",
+          meta: {
+            provider: provider.name,
+            language: result.language,
+            verdict: result.verdict,
+            exitCode: result.exitCode,
+            signal: result.signal,
+            truncated: result.truncated,
+            timeMs: result.timeMs,
+            memoryKb: result.memoryKb,
+          },
+        });
+      }
 
-    const output = payload?.output || "";
-
-    if (!isExecutionSuccess) {
       return res.status(200).json({
+        success: true,
+        output: result.output || "No output",
+        meta: {
+          provider: provider.name,
+          language: result.language,
+          verdict: result.verdict,
+          exitCode: result.exitCode,
+          truncated: result.truncated,
+          timeMs: result.timeMs,
+          memoryKb: result.memoryKb,
+        },
+      });
+    } catch (error) {
+      if (error instanceof ExecutionProviderError) {
+        if (error.retryAfterSeconds) {
+          res.setHeader("Retry-After", String(error.retryAfterSeconds));
+        }
+        return res.status(error.httpStatus).json({
+          success: false,
+          code: error.code,
+          error: error.message,
+        });
+      }
+
+      console.error("Unexpected error in executeCode:", error?.message || error);
+      return res.status(500).json({
         success: false,
-        output,
-        error: payload?.error || output || "Execution failed",
+        code: EXECUTION_ERROR_CODES.PROVIDER_UNAVAILABLE,
+        error: "Failed to execute code",
       });
     }
+  };
+}
 
-    return res.status(200).json({
-      success: true,
-      output: output || "No output",
-    });
-  } catch (error) {
-    if (error.name === "AbortError") {
-      return res.status(504).json({
+/**
+ * Factory for querying execution provider quota and account limits (`GET /api/code/usage`).
+ */
+export function createGetExecutionUsageHandler(providerResolver = getExecutionProvider) {
+  return async function getExecutionUsage(req, res) {
+    try {
+      const provider = providerResolver();
+      const usage = await provider.getUsage();
+      return res.status(200).json({ success: true, usage });
+    } catch (error) {
+      if (error instanceof ExecutionProviderError) {
+        if (error.retryAfterSeconds) {
+          res.setHeader("Retry-After", String(error.retryAfterSeconds));
+        }
+        return res.status(error.httpStatus).json({
+          success: false,
+          code: error.code,
+          error: error.message,
+        });
+      }
+
+      console.error("Unexpected error in getExecutionUsage:", error?.message || error);
+      return res.status(500).json({
         success: false,
-        error: "Code execution timed out",
+        code: EXECUTION_ERROR_CODES.PROVIDER_UNAVAILABLE,
+        error: "Failed to fetch execution usage",
       });
     }
+  };
+}
 
-    return res.status(500).json({
-      success: false,
-      error: error.message || "Failed to execute code",
-    });
-  } finally {
-    clearTimeout(timeout);
-  }
-};
+export const executeCode = createExecuteCodeHandler();
+export const getExecutionUsage = createGetExecutionUsageHandler();

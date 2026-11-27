@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router";
-import { BookOpenIcon, LayoutDashboardIcon, SparklesIcon } from "lucide-react";
+import { BookOpenIcon, HomeIcon, LayoutDashboardIcon, SparklesIcon } from "lucide-react";
 import { UserButton } from "@clerk/clerk-react";
 
 function Navbar() {
@@ -30,6 +30,7 @@ function Navbar() {
         <div className="flex items-center gap-1">
           {/* NAV LINKS */}
           {[
+            { path: "/", icon: HomeIcon, label: "Home" },
             { path: "/problems", icon: BookOpenIcon, label: "Problems" },
             { path: "/dashboard", icon: LayoutDashboardIcon, label: "Dashboard" },
           ].map(({ path, icon: Icon, label }) => (

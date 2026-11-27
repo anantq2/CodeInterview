@@ -44,7 +44,6 @@ const isAllowedOrigin = (origin) => {
 };
 
 // middleware
-app.use(express.json());
 // credentials:true meaning?? => server allows a browser to include cookies on request
 app.use(
   cors({
@@ -61,10 +60,11 @@ app.use(
 );
 app.use(clerkMiddleware()); // this adds auth field to request object: req.auth()
 
+app.use("/api/code", codeExecutionRoutes);
+app.use(express.json());
 app.use("/api/inngest", serve({ client: inngest, functions }));
 app.use("/api/chat", chatRoutes);
 app.use("/api/sessions", sessionRoutes);
-app.use("/api/code", codeExecutionRoutes);
 
 app.get("/health", (req, res) => {
   res.status(200).json({ msg: "api is up and running" });

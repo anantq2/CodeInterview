@@ -27,7 +27,7 @@ function App() {
     <ErrorBoundary>
       <Suspense fallback={<LoadingSpinner fullScreen text="Loading page..." />}>
         <Routes>
-          <Route path={ROUTES.HOME} element={!isSignedIn ? <HomePage /> : <Navigate to={ROUTES.DASHBOARD} />} />
+          <Route path={ROUTES.HOME} element={<HomePage />} />
           <Route path={ROUTES.DASHBOARD} element={isSignedIn ? <DashboardPage /> : <Navigate to={ROUTES.HOME} />} />
 
           <Route path={ROUTES.PROBLEMS} element={isSignedIn ? <ProblemsPage /> : <Navigate to={ROUTES.HOME} />} />
